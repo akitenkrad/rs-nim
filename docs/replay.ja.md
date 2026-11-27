@@ -112,9 +112,9 @@ asciinema rec -c "rs-nim replay game.nimrec --exit-on-end" nim.cast
 Output nim.gif
 Set Width 1400
 Set Height 700
-Type "rs-nim replay game.nimrec --interval 1200 --exit-on-end"
+Type "rs-nim replay game.nimrec --interval 1200 --exit-on-end --graphics off"
 Enter
 Sleep 20s
 ```
 
-`--exit-on-end` は最終局面と結果を 3 秒間表示してから終了するので，録画がきれいに終わります．録画しながら手動で 1 手ずつ進めたい場合は，代わりに `--paused` を使ってください．
+`--exit-on-end` は最終局面と結果を 3 秒間表示してから終了するので，録画がきれいに終わります．VHS では必ず `--graphics off` を付けてください．VHS は画像の問い合わせに Sixel 対応の端末として応答しますが，録画には画像が写りません．録画しながら手動で 1 手ずつ進めたい場合は，代わりに `--paused` を使ってください．

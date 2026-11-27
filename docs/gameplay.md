@@ -22,8 +22,11 @@ Run `rs-nim` (or `cargo run --release`) to open the title screen. Change the set
 | `f` | First player | You / CPU |
 | `p` | Heap layout | Random (3–5 heaps of 1–9 stones) / 1-3-5-7 (classic) |
 | `l` | Language | English / 日本語 |
+| `a` | About screen | One-line summary, rules, how to read the nim-sum panel, difficulty levels, controls, version and repository URL. `Esc`, `a` or `q` goes back to the title (`q` does not quit here). The About screen fits in 80 × 24 cells |
 
 The CPU plays the winning move (see [strategy](strategy.md)) with a probability that depends on the difficulty: 20 % on Easy, 65 % on Normal and 100 % on Perfect. When no winning move exists, Perfect takes a single stone from the largest heap and waits for you to slip; the other levels play a random legal move.
+
+The version is shown in the bottom-right corner of the title screen, e.g. `v0.1.0 (abc1234)`: the package version and the short git commit hash of the build (just the version when the hash could not be read at build time).
 
 ## Controls during a game
 
@@ -48,6 +51,18 @@ Press `b` to show each heap in binary together with their XOR (the *nim-sum*). B
 ## Language
 
 The interface is in English by default. Switch to Japanese with `l` on the title screen, or start the game with `--lang ja` (this also works for `replay`).
+
+## Terminal images
+
+`--graphics` chooses the terminal image protocol. It also works with `replay` and `graphics`.
+
+| Value | Meaning |
+|---|---|
+| `auto` (default) | Ask the terminal at start-up and use kitty, iTerm2 or Sixel, in that order, when it supports one. No images inside tmux or GNU screen, when standard input or output is not a terminal, or when the terminal does not answer within two seconds |
+| `kitty`, `sixel`, `iterm2` | Use that protocol whatever the terminal answers, also inside tmux or GNU screen. The terminal is still asked for the size of one cell in pixels; no images when standard input or output is not a terminal or when that size is unknown |
+| `off` | Never use images |
+
+In this version every screen is still drawn with text, whatever the protocol: the detection result is kept for the image drawing that comes in later versions. `rs-nim graphics` prints the chosen protocol, the size of one cell in pixels and the reason for the choice, plus `TERM`, `TERM_PROGRAM`, tmux, screen and SSH, and shows a test image when images can be used (press any key to close it). `replay --print` never asks the terminal. With kitty, images are deleted when the game exits, also on `Ctrl-C` or a crash.
 
 ## Terminal requirements
 

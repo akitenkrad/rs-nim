@@ -2,6 +2,8 @@
 
 use std::str::FromStr;
 
+use crate::graphics::GraphicsReason;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Lang {
     #[default]
@@ -17,6 +19,7 @@ impl Lang {
         }
     }
 
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(value: &str) -> Option<Self> {
         if value.eq_ignore_ascii_case("en") {
             Some(Self::En)
@@ -256,6 +259,43 @@ pub enum Msg {
     HumanWinHeadline,
     CpuWinHeadline,
     PerfectNoHintWin,
+    About,
+    AboutDescription,
+    AboutRules,
+    AboutRuleTake,
+    AboutRuleEnd,
+    AboutNimSum,
+    AboutNimSumBinary,
+    AboutNimSumZero,
+    AboutNimSumMove,
+    AboutNimSumMisere,
+    AboutDifficulty,
+    AboutEasy,
+    AboutNormal,
+    AboutPerfect,
+    AboutControls,
+    AboutControlPlay,
+    AboutControlGame,
+    AboutControlTitle,
+    AboutVersion,
+    AboutRepository,
+    AboutBack,
+    GraphicsDisabled,
+    GraphicsNotTerminal,
+    GraphicsMultiplexerAuto,
+    GraphicsDetected,
+    GraphicsExplicit,
+    GraphicsExplicitWindowSize,
+    GraphicsNoImageProtocol,
+    GraphicsQueryUnavailable,
+    GraphicsMissingCellSize,
+    GraphicsModeLabel,
+    GraphicsCellPixelsLabel,
+    GraphicsReasonLabel,
+    Yes,
+    No,
+    GraphicsDemoHint,
+    GraphicsUnavailable,
 }
 
 impl Msg {
@@ -336,6 +376,43 @@ impl Msg {
         Self::HumanWinHeadline,
         Self::CpuWinHeadline,
         Self::PerfectNoHintWin,
+        Self::About,
+        Self::AboutDescription,
+        Self::AboutRules,
+        Self::AboutRuleTake,
+        Self::AboutRuleEnd,
+        Self::AboutNimSum,
+        Self::AboutNimSumBinary,
+        Self::AboutNimSumZero,
+        Self::AboutNimSumMove,
+        Self::AboutNimSumMisere,
+        Self::AboutDifficulty,
+        Self::AboutEasy,
+        Self::AboutNormal,
+        Self::AboutPerfect,
+        Self::AboutControls,
+        Self::AboutControlPlay,
+        Self::AboutControlGame,
+        Self::AboutControlTitle,
+        Self::AboutVersion,
+        Self::AboutRepository,
+        Self::AboutBack,
+        Self::GraphicsDisabled,
+        Self::GraphicsNotTerminal,
+        Self::GraphicsMultiplexerAuto,
+        Self::GraphicsDetected,
+        Self::GraphicsExplicit,
+        Self::GraphicsExplicitWindowSize,
+        Self::GraphicsNoImageProtocol,
+        Self::GraphicsQueryUnavailable,
+        Self::GraphicsMissingCellSize,
+        Self::GraphicsModeLabel,
+        Self::GraphicsCellPixelsLabel,
+        Self::GraphicsReasonLabel,
+        Self::Yes,
+        Self::No,
+        Self::GraphicsDemoHint,
+        Self::GraphicsUnavailable,
     ];
 
     pub const fn text(self, lang: Lang) -> &'static str {
@@ -488,13 +565,109 @@ impl Msg {
             (Self::CpuWinHeadline, Lang::Ja) => "CPU の勝ち",
             (Self::PerfectNoHintWin, Lang::En) => "You beat the perfect CPU without hints!",
             (Self::PerfectNoHintWin, Lang::Ja) => "最強 CPU にノーヒントで勝利！",
+            (Self::About, Lang::En) => "About",
+            (Self::About, Lang::Ja) => "このゲームについて",
+            (Self::AboutDescription, Lang::En) => "Nim in your terminal: take stones in turn, and learn why the nim-sum wins.",
+            (Self::AboutDescription, Lang::Ja) => "ターミナルで遊ぶニム．石を取り合いながら，ニム和で勝つ理由を学べます．",
+            (Self::AboutRules, Lang::En) => "Rules",
+            (Self::AboutRules, Lang::Ja) => "ルール",
+            (Self::AboutRuleTake, Lang::En) => "On your turn, choose one heap and take one or more stones from it.",
+            (Self::AboutRuleTake, Lang::Ja) => "手番では山を 1 つ選び，その山から石を 1 個以上取ります．",
+            (Self::AboutRuleEnd, Lang::En) => "Normal: taking the last stone wins.  Misere: taking the last stone loses.",
+            (Self::AboutRuleEnd, Lang::Ja) => "通常: 最後の石を取った方が勝ち．ミゼール: 取った方が負け．",
+            (Self::AboutNimSum, Lang::En) => "Reading the nim-sum (b)",
+            (Self::AboutNimSum, Lang::Ja) => "ニム和の読み方 (b)",
+            (Self::AboutNimSumBinary, Lang::En) => "Each heap is written in binary; columns with an odd count of 1s are shaded.",
+            (Self::AboutNimSumBinary, Lang::Ja) => "山の個数を 2 進数で並べ，1 が奇数個ある桁に色を付けます．",
+            (Self::AboutNimSumZero, Lang::En) => "The = row is the nim-sum. At 0, the player to move loses to best play.",
+            (Self::AboutNimSumZero, Lang::Ja) => "= の行がニム和．0 なら，相手が最善のとき手番側が負けます．",
+            (Self::AboutNimSumMove, Lang::En) => "Otherwise some move makes it 0: that is the winning move (h shows it).",
+            (Self::AboutNimSumMove, Lang::Ja) => "0 でなければ 0 にする手があり，それが必勝手です (h で表示)．",
+            (Self::AboutNimSumMisere, Lang::En) => "Misere: play the same way until your move would leave no heap above 1.",
+            (Self::AboutNimSumMisere, Lang::Ja) => "ミゼール: 2 個以上の山が無くなる手までは同じ考え方です．",
+            (Self::AboutDifficulty, Lang::En) => "Difficulty",
+            (Self::AboutDifficulty, Lang::Ja) => "難しさ",
+            (Self::AboutEasy, Lang::En) => "Easy: plays the winning move 20% of the time, otherwise a random move.",
+            (Self::AboutEasy, Lang::Ja) => "やさしい: 必勝手を 20% の確率で選び，それ以外はでたらめに取ります．",
+            (Self::AboutNormal, Lang::En) => "Normal: plays the winning move 65% of the time, otherwise a random move.",
+            (Self::AboutNormal, Lang::Ja) => "ふつう: 必勝手を 65% の確率で選び，それ以外はでたらめに取ります．",
+            (Self::AboutPerfect, Lang::En) => "Perfect: always plays it; when none exists, takes 1 from the largest heap.",
+            (Self::AboutPerfect, Lang::Ja) => "最強: 必勝手を必ず選び，無いときは最大の山から 1 個だけ取ります．",
+            (Self::AboutControls, Lang::En) => "Controls",
+            (Self::AboutControls, Lang::Ja) => "操作",
+            (Self::AboutControlPlay, Lang::En) => "←→ heap   ↑↓ / 1-9 count   Enter take   h hint   b nim-sum panel",
+            (Self::AboutControlPlay, Lang::Ja) => "←→ 山   ↑↓ / 1-9 個数   Enter 取る   h ヒント   b ニム和パネル",
+            (Self::AboutControlGame, Lang::En) => "s save record   n new game   t title   q quit",
+            (Self::AboutControlGame, Lang::Ja) => "s 棋譜を保存   n 新しい対局   t タイトルへ   q 終了",
+            (Self::AboutControlTitle, Lang::En) => "Title: d difficulty  r rule  f first  p heaps  l language  a About",
+            (Self::AboutControlTitle, Lang::Ja) => "タイトル: d 難易度  r ルール  f 先手  p 山  l 言語  a このゲームについて",
+            (Self::AboutVersion, Lang::En) => "Version",
+            (Self::AboutVersion, Lang::Ja) => "バージョン",
+            (Self::AboutRepository, Lang::En) => "Repository",
+            (Self::AboutRepository, Lang::Ja) => "リポジトリ",
+            (Self::AboutBack, Lang::En) => "Esc / a / q: back to the title",
+            (Self::AboutBack, Lang::Ja) => "Esc / a / q: タイトルに戻る",
+            (Self::GraphicsDisabled, Lang::En) => "images are turned off (--graphics off)",
+            (Self::GraphicsDisabled, Lang::Ja) => "画像を使わない設定です (--graphics off)",
+            (Self::GraphicsNotTerminal, Lang::En) => "standard input or output is not a terminal",
+            (Self::GraphicsNotTerminal, Lang::Ja) => "標準入力か標準出力が端末ではありません",
+            (Self::GraphicsMultiplexerAuto, Lang::En) => "auto does not use images inside tmux or screen; choose a protocol explicitly",
+            (Self::GraphicsMultiplexerAuto, Lang::Ja) => "tmux・screen の中では auto は画像を使いません．方式を明示してください",
+            (Self::GraphicsDetected, Lang::En) => "the terminal answered the query with",
+            (Self::GraphicsDetected, Lang::Ja) => "端末への問い合わせで検出した方式:",
+            (Self::GraphicsExplicit, Lang::En) => "was chosen with --graphics",
+            (Self::GraphicsExplicit, Lang::Ja) => "を --graphics で指定しています",
+            (Self::GraphicsExplicitWindowSize, Lang::En) => "the chosen protocol uses a cell size computed from the window size",
+            (Self::GraphicsExplicitWindowSize, Lang::Ja) => "指定した方式に，ウィンドウの大きさから求めた 1 セルの画素数を使います",
+            (Self::GraphicsNoImageProtocol, Lang::En) => "the terminal answered but supports no image protocol",
+            (Self::GraphicsNoImageProtocol, Lang::Ja) => "端末は応答しましたが，画像方式に対応していません",
+            (Self::GraphicsQueryUnavailable, Lang::En) => "the terminal did not answer the image query",
+            (Self::GraphicsQueryUnavailable, Lang::Ja) => "端末が画像の問い合わせに応答しませんでした",
+            (Self::GraphicsMissingCellSize, Lang::En) => "the size of one cell in pixels is unknown",
+            (Self::GraphicsMissingCellSize, Lang::Ja) => "1 セルの画素数が分かりません",
+            (Self::GraphicsModeLabel, Lang::En) => "Protocol",
+            (Self::GraphicsModeLabel, Lang::Ja) => "方式",
+            (Self::GraphicsCellPixelsLabel, Lang::En) => "Cell size",
+            (Self::GraphicsCellPixelsLabel, Lang::Ja) => "1 セルの画素数",
+            (Self::GraphicsReasonLabel, Lang::En) => "Reason",
+            (Self::GraphicsReasonLabel, Lang::Ja) => "理由",
+            (Self::Yes, Lang::En) => "yes",
+            (Self::Yes, Lang::Ja) => "あり",
+            (Self::No, Lang::En) => "no",
+            (Self::No, Lang::Ja) => "なし",
+            (Self::GraphicsDemoHint, Lang::En) => "Press any key to close",
+            (Self::GraphicsDemoHint, Lang::Ja) => "いずれかのキーで閉じます",
+            (Self::GraphicsUnavailable, Lang::En) => "No image protocol in use",
+            (Self::GraphicsUnavailable, Lang::Ja) => "画像は使いません",
+        }
+    }
+}
+
+/// 画像方式の判定理由（[`GraphicsReason`]）を英日の文言にする．共通 crate は文言を持たない．
+pub trait GraphicsReasonText {
+    fn text(self, lang: Lang) -> String;
+}
+
+impl GraphicsReasonText for GraphicsReason {
+    fn text(self, lang: Lang) -> String {
+        match self {
+            Self::Disabled => Msg::GraphicsDisabled.text(lang).to_owned(),
+            Self::NotTerminal => Msg::GraphicsNotTerminal.text(lang).to_owned(),
+            Self::MultiplexerAuto => Msg::GraphicsMultiplexerAuto.text(lang).to_owned(),
+            Self::Detected(mode) => format!("{} {mode}", Msg::GraphicsDetected.text(lang)),
+            Self::Explicit(mode) => format!("{mode} {}", Msg::GraphicsExplicit.text(lang)),
+            Self::ExplicitWithWindowSize => Msg::GraphicsExplicitWindowSize.text(lang).to_owned(),
+            Self::NoImageProtocol => Msg::GraphicsNoImageProtocol.text(lang).to_owned(),
+            Self::QueryUnavailable => Msg::GraphicsQueryUnavailable.text(lang).to_owned(),
+            Self::MissingCellSize(mode) => format!("{mode}: {}", Msg::GraphicsMissingCellSize.text(lang)),
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Lang, Msg};
+    use super::{GraphicsReasonText as _, Lang, Msg};
+    use crate::graphics::{GraphicsMode, GraphicsReason};
 
     #[test]
     fn language_defaults_to_english_and_toggles() {
@@ -527,5 +700,28 @@ mod tests {
                 assert_ne!(en, ja, "translations should differ for {msg:?}");
             }
         }
+    }
+
+    #[test]
+    fn every_graphics_reason_has_english_and_japanese_text() {
+        let reasons = [
+            GraphicsReason::Disabled,
+            GraphicsReason::NotTerminal,
+            GraphicsReason::MultiplexerAuto,
+            GraphicsReason::Detected(GraphicsMode::Kitty),
+            GraphicsReason::Explicit(GraphicsMode::Sixel),
+            GraphicsReason::ExplicitWithWindowSize,
+            GraphicsReason::NoImageProtocol,
+            GraphicsReason::QueryUnavailable,
+            GraphicsReason::MissingCellSize(GraphicsMode::Iterm2),
+        ];
+        for reason in reasons {
+            let en = reason.text(Lang::En);
+            let ja = reason.text(Lang::Ja);
+            assert!(!en.is_empty() && !ja.is_empty(), "{reason:?}");
+            assert_ne!(en, ja, "{reason:?}");
+        }
+        assert!(GraphicsReason::Detected(GraphicsMode::Kitty).text(Lang::En).ends_with("kitty"));
+        assert!(GraphicsReason::Explicit(GraphicsMode::Sixel).text(Lang::Ja).starts_with("sixel"));
     }
 }

@@ -7,6 +7,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::ai::{self, Difficulty, Rng};
 use crate::game::{self, Game, Move, Rule, Side};
+use crate::graphics::{GraphicsDetection, TerminalPixelSize, update_cell_pixels};
 use crate::i18n::{Lang, Msg};
 use crate::record::{Record, to_text};
 
@@ -22,6 +23,7 @@ pub const REMOVE_ANIM: Duration = Duration::from_millis(480);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
     Title,
+    About,
     Playing,
     GameOver,
 }
@@ -126,6 +128,8 @@ pub struct App {
     pub frame: u64,
     pub game_over_at: Option<Instant>,
     pub should_quit: bool,
+    /// 端末画像方式の判定結果．段 1 では表示に使わず，持っておくだけ．
+    pub graphics: GraphicsDetection,
     initial_heaps: Vec<u32>,
     record_dir: PathBuf,
     rng: Rng,
@@ -139,6 +143,12 @@ pub const CONFETTI: [(u8, u8, u8); 6] = [
     (165, 105, 189),
     (240, 98, 146),
 ];
+
+impl Default for App {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl App {
     pub fn new() -> Self {
@@ -169,6 +179,7 @@ impl App {
             frame: 0,
             game_over_at: None,
             should_quit: false,
+            graphics: GraphicsDetection::default(),
             initial_heaps: vec![1, 3, 5, 7],
             record_dir: PathBuf::from("."),
             rng: Rng::seeded(),
@@ -202,6 +213,16 @@ impl App {
     /// 通常対局の棋譜保存先を変更する．
     pub fn set_record_dir(&mut self, dir: impl Into<PathBuf>) {
         self.record_dir = dir.into();
+    }
+
+    /// 起動時の画像方式の判定結果を受け取る．
+    pub fn set_graphics_detection(&mut self, detection: GraphicsDetection) {
+        self.graphics = detection;
+    }
+
+    /// 端末の大きさが変わったときに，1 セルの画素数を求め直す．
+    pub fn update_graphics_cell_pixels(&mut self, size: TerminalPixelSize) {
+        self.graphics.cell_pixels = update_cell_pixels(self.graphics.cell_pixels, size);
     }
 
     pub fn replay(&self) -> Option<&ReplayState> {
@@ -245,7 +266,18 @@ impl App {
 
     pub fn on_key(&mut self, key: KeyEvent) {
         let ctrl_c = key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c');
-        if ctrl_c || key.code == KeyCode::Char('q') {
+        if ctrl_c {
+            self.should_quit = true;
+            return;
+        }
+        // About では `q` も戻るキー（終了しない）．
+        if self.screen == Screen::About {
+            if matches!(key.code, KeyCode::Esc | KeyCode::Char('a') | KeyCode::Char('q')) {
+                self.screen = Screen::Title;
+            }
+            return;
+        }
+        if key.code == KeyCode::Char('q') {
             self.should_quit = true;
             return;
         }
@@ -259,6 +291,7 @@ impl App {
         }
         match self.screen {
             Screen::Title => self.on_title_key(key.code),
+            Screen::About => unreachable!("About input is handled before mode-specific input"),
             Screen::Playing => self.on_play_key(key.code),
             Screen::GameOver => match key.code {
                 KeyCode::Enter | KeyCode::Char(' ') | KeyCode::Char('n') => self.start(),
@@ -277,6 +310,7 @@ impl App {
             KeyCode::Char('f') => self.first = self.first.other(),
             KeyCode::Char('p') => self.setup = self.setup.toggle(),
             KeyCode::Char('l') => self.lang = self.lang.toggle(),
+            KeyCode::Char('a') => self.screen = Screen::About,
             _ => {}
         }
     }
@@ -675,7 +709,7 @@ impl App {
             } else if self.particles.len() < 120 {
                 self.spawn_rain();
             }
-        } else if self.screen == Screen::Title {
+        } else if matches!(self.screen, Screen::Title | Screen::About) {
             self.particles.clear();
         }
 
@@ -703,6 +737,27 @@ mod tests {
 
     fn key(code: KeyCode) -> KeyEvent {
         KeyEvent::from(code)
+    }
+
+    #[test]
+    fn about_opens_from_title_and_esc_a_q_return_without_quitting() {
+        for back in [KeyCode::Esc, KeyCode::Char('a'), KeyCode::Char('q')] {
+            let mut app = App::new();
+            app.on_key(key(KeyCode::Char('a')));
+            assert_eq!(app.screen, Screen::About);
+            // About の中では他のキーで設定や画面が変わらない．
+            app.on_key(key(KeyCode::Enter));
+            app.on_key(key(KeyCode::Char('l')));
+            assert_eq!(app.screen, Screen::About);
+            assert_eq!(app.lang, Lang::En);
+            app.on_key(key(back));
+            assert_eq!(app.screen, Screen::Title, "{back:?}");
+            assert!(!app.should_quit, "{back:?}");
+        }
+        let mut app = App::new();
+        app.on_key(key(KeyCode::Char('a')));
+        app.on_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
+        assert!(app.should_quit);
     }
 
     #[test]

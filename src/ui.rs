@@ -6,10 +6,11 @@ use ratatui::{
     layout::{Alignment, Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, BorderType, Clear, Paragraph},
+    widgets::{Block, BorderType, Clear, Paragraph, Wrap},
 };
 
 use crate::app::{App, CONFETTI, Hint, MAX_STONES, Screen};
+use crate::build_info;
 use crate::game::{self, Rule, Side};
 use crate::i18n::Msg;
 
@@ -28,6 +29,9 @@ const ODD_BIT_BG: Rgb = (70, 30, 44);
 
 pub const MIN_WIDTH: u16 = 90;
 pub const MIN_HEIGHT: u16 = 26;
+/// About 画面だけは対局画面より小さい 80×24 で読めるようにする．
+pub const ABOUT_MIN_WIDTH: u16 = 80;
+pub const ABOUT_MIN_HEIGHT: u16 = 24;
 
 fn c(rgb: Rgb) -> Color {
     Color::Rgb(rgb.0, rgb.1, rgb.2)
@@ -109,13 +113,19 @@ fn key(k: &str) -> Span<'static> {
 pub fn draw(frame: &mut Frame, app: &App) {
     let area = frame.area();
     frame.render_widget(Block::new().style(Style::new().bg(c(BG)).fg(c(TEXT))), area);
-    if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
-        let msg = app.lang.terminal_too_small(MIN_WIDTH, MIN_HEIGHT, area.width, area.height);
+    let (min_width, min_height) = if app.screen == Screen::About {
+        (ABOUT_MIN_WIDTH, ABOUT_MIN_HEIGHT)
+    } else {
+        (MIN_WIDTH, MIN_HEIGHT)
+    };
+    if area.width < min_width || area.height < min_height {
+        let msg = app.lang.terminal_too_small(min_width, min_height, area.width, area.height);
         frame.render_widget(Paragraph::new(msg).alignment(Alignment::Center), centered(area, area.width, 1));
         return;
     }
     match app.screen {
         Screen::Title => draw_title(frame, app, area),
+        Screen::About => draw_about(frame, app, area),
         Screen::Playing | Screen::GameOver => draw_game(frame, app, area),
     }
     draw_particles(frame.buffer_mut(), app, area);
@@ -173,7 +183,13 @@ fn draw_title(frame: &mut Frame, app: &App, area: Rect) {
         row("f", Msg::FirstPlayerLabel.text(app.lang), app.first.label(app.lang).to_string()),
         row("p", Msg::HeapSetupLabel.text(app.lang), app.setup.label(app.lang).to_string()),
         row("l", Msg::LanguageLabel.text(app.lang), Msg::LanguageValue.text(app.lang).to_string()),
-        row("q", Msg::Quit.text(app.lang), String::new()),
+        Line::from(vec![
+            Span::raw("  "),
+            key("q"),
+            Span::styled(format!("  {} ", pad(Msg::Quit.text(app.lang), 10)), fg(DIM)),
+            key("a"),
+            Span::styled(format!("  {}", Msg::About.text(app.lang)), fg(DIM)),
+        ]),
     ];
     let menu_area = centered(menu, 62, menu.height);
     frame.render_widget(
@@ -187,6 +203,56 @@ fn draw_title(frame: &mut Frame, app: &App, area: Rect) {
             footer,
         );
     }
+    frame.render_widget(
+        Paragraph::new(Span::styled(build_info::short_version(), fg(DIM))).alignment(Alignment::Right),
+        Rect::new(area.x, area.bottom().saturating_sub(1), area.width.saturating_sub(1), 1),
+    );
+}
+
+// ---------------------------------------------------------------- about
+
+fn draw_about(frame: &mut Frame, app: &App, area: Rect) {
+    let heading = |message: Msg| Line::styled(message.text(app.lang), fg(ACCENT).add_modifier(Modifier::BOLD));
+    let text = |message: Msg| Line::styled(format!("  {}", message.text(app.lang)), fg(TEXT));
+    let lines = vec![
+        Line::styled(Msg::AboutDescription.text(app.lang), fg(TEXT).add_modifier(Modifier::BOLD)),
+        Line::raw(""),
+        heading(Msg::AboutRules),
+        text(Msg::AboutRuleTake),
+        text(Msg::AboutRuleEnd),
+        heading(Msg::AboutNimSum),
+        text(Msg::AboutNimSumBinary),
+        text(Msg::AboutNimSumZero),
+        text(Msg::AboutNimSumMove),
+        text(Msg::AboutNimSumMisere),
+        heading(Msg::AboutDifficulty),
+        text(Msg::AboutEasy),
+        text(Msg::AboutNormal),
+        text(Msg::AboutPerfect),
+        heading(Msg::AboutControls),
+        text(Msg::AboutControlPlay),
+        text(Msg::AboutControlGame),
+        text(Msg::AboutControlTitle),
+        Line::raw(""),
+        Line::from(vec![
+            Span::styled(format!("{}: ", Msg::AboutVersion.text(app.lang)), fg(DIM)),
+            Span::styled(build_info::short_version(), fg(TEXT)),
+        ]),
+        Line::from(vec![
+            Span::styled(format!("{}: ", Msg::AboutRepository.text(app.lang)), fg(DIM)),
+            Span::styled(env!("CARGO_PKG_REPOSITORY"), fg(TEXT)),
+        ]),
+    ];
+    let title = format!(" {} ", Msg::About.text(app.lang));
+    let block = panel(&title);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let [content, footer] = Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(inner);
+    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), content);
+    frame.render_widget(
+        Paragraph::new(Span::styled(Msg::AboutBack.text(app.lang), fg(ACCENT))).alignment(Alignment::Center),
+        footer,
+    );
 }
 
 /// 虹色に流れる "NIM" のロゴ (1ピクセル = 横2セル)．
@@ -916,6 +982,199 @@ mod tests {
             let screen = render(&app, 90, 26);
 
             assert!(screen.contains(result), "{screen}");
+        }
+    }
+
+    /// 画像対応の前に記録した文字の画面（`tests/regression/ui_baseline/`）と同じ状態を作る．
+    /// アニメーションと紙吹雪は時刻と乱数に依存するので，局面は手を直接適用して作る．
+    fn baseline_screens(lang: Lang) -> [(&'static str, App); 4] {
+        let title = App::new_with_lang(lang);
+
+        let mut playing = App::new_with_lang(lang);
+        playing.setup = crate::app::Setup::Classic;
+        playing.start();
+        for mv in [
+            Move { heap: 3, take: 2 },
+            Move { heap: 1, take: 1 },
+            Move { heap: 2, take: 3 },
+            Move { heap: 3, take: 4 },
+        ] {
+            let side = playing.game.to_move;
+            playing.game.apply(mv).unwrap();
+            playing.log.push((side, lang.take_from(heap_label(mv.heap), mv.take)));
+        }
+        playing.show_binary = true;
+
+        let mut game_over = App::new_with_lang(lang);
+        game_over.game = crate::game::Game::new(vec![1, 2], Rule::Normal, Side::Human);
+        for mv in [Move { heap: 0, take: 1 }, Move { heap: 1, take: 1 }, Move { heap: 1, take: 1 }] {
+            let side = game_over.game.to_move;
+            game_over.game.apply(mv).unwrap();
+            game_over.log.push((side, lang.take_from(heap_label(mv.heap), mv.take)));
+        }
+        game_over.screen = Screen::GameOver;
+        game_over.message = Msg::HumanWonMessage.text(lang).to_string();
+
+        let record = Record {
+            rule: Rule::Normal,
+            first: Side::Human,
+            heaps: vec![1, 3, 5, 7],
+            names: [Some("Alice".to_string()), Some("Bob".to_string())],
+            moves: vec![
+                Move { heap: 3, take: 2 },
+                Move { heap: 1, take: 1 },
+                Move { heap: 2, take: 3 },
+                Move { heap: 3, take: 4 },
+            ],
+        };
+        let mut replay = App::new_replay(record, Duration::from_millis(1_500), true, false, lang);
+        // `→` は消える石のアニメーション（実時間）を始めるので，`End` と `←` で途中の局面へ移る．
+        replay.on_key(ratatui::crossterm::event::KeyEvent::from(KeyCode::End));
+        replay.on_key(ratatui::crossterm::event::KeyEvent::from(KeyCode::Left));
+        replay.on_key(ratatui::crossterm::event::KeyEvent::from(KeyCode::Left));
+
+        [("title", title), ("playing", playing), ("game_over", game_over), ("replay", replay)]
+    }
+
+    const ABOUT_MESSAGES: [Msg; 21] = [
+        Msg::About,
+        Msg::AboutDescription,
+        Msg::AboutRules,
+        Msg::AboutRuleTake,
+        Msg::AboutRuleEnd,
+        Msg::AboutNimSum,
+        Msg::AboutNimSumBinary,
+        Msg::AboutNimSumZero,
+        Msg::AboutNimSumMove,
+        Msg::AboutNimSumMisere,
+        Msg::AboutDifficulty,
+        Msg::AboutEasy,
+        Msg::AboutNormal,
+        Msg::AboutPerfect,
+        Msg::AboutControls,
+        Msg::AboutControlPlay,
+        Msg::AboutControlGame,
+        Msg::AboutControlTitle,
+        Msg::AboutVersion,
+        Msg::AboutRepository,
+        Msg::AboutBack,
+    ];
+
+    fn about_app(lang: Lang) -> App {
+        let mut app = App::new_with_lang(lang);
+        app.on_key(ratatui::crossterm::event::KeyEvent::from(KeyCode::Char('a')));
+        assert_eq!(app.screen, Screen::About);
+        app
+    }
+
+    #[test]
+    fn about_fits_in_80x24_in_both_languages() {
+        for lang in [Lang::En, Lang::Ja] {
+            let app = about_app(lang);
+            let screen = render(&app, ABOUT_MIN_WIDTH, ABOUT_MIN_HEIGHT);
+            // 1 行に収まっている（折り返されていない）ことを，文言がそのまま見つかることで確かめる．
+            for message in ABOUT_MESSAGES {
+                let expected = message.text(lang);
+                assert!(screen.contains(expected), "{lang:?} missing {expected:?}:\n{screen}");
+            }
+            assert!(screen.contains("https://github.com/akitenkrad/rs-nim"), "{screen}");
+            assert!(screen.contains(build_info::short_version()), "{screen}");
+            assert_lines_fit(&screen, usize::from(ABOUT_MIN_WIDTH));
+            assert!(!screen.contains("Terminal must be"), "{screen}");
+            assert!(!screen.contains("端末を"), "{screen}");
+        }
+    }
+
+    #[test]
+    fn about_shows_the_size_message_below_80x24() {
+        let screen = render(&about_app(Lang::En), ABOUT_MIN_WIDTH - 1, ABOUT_MIN_HEIGHT);
+        assert!(screen.contains("at least 80x24"), "{screen}");
+    }
+
+    #[test]
+    fn title_shows_about_key_and_version_at_bottom_right() {
+        for lang in [Lang::En, Lang::Ja] {
+            let screen = render(&App::new_with_lang(lang), MIN_WIDTH, MIN_HEIGHT);
+            assert!(screen.contains(Msg::About.text(lang)), "{screen}");
+            let last = screen.lines().last().unwrap();
+            assert!(last.ends_with(&format!("{} ", build_info::short_version())), "{last:?}");
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn dump_about_screens() {
+        for lang in [Lang::En, Lang::Ja] {
+            println!("=== {lang:?} About (80x24) ===");
+            println!("{}", render(&about_app(lang), ABOUT_MIN_WIDTH, ABOUT_MIN_HEIGHT));
+        }
+    }
+
+    #[test]
+    fn ui_text_dumps_match_pre_graphics_baseline() {
+        let expected = [
+            (
+                Lang::En,
+                [
+                    include_str!("../tests/regression/ui_baseline/en/title.txt"),
+                    include_str!("../tests/regression/ui_baseline/en/playing.txt"),
+                    include_str!("../tests/regression/ui_baseline/en/game_over.txt"),
+                    include_str!("../tests/regression/ui_baseline/en/replay.txt"),
+                ],
+            ),
+            (
+                Lang::Ja,
+                [
+                    include_str!("../tests/regression/ui_baseline/ja/title.txt"),
+                    include_str!("../tests/regression/ui_baseline/ja/playing.txt"),
+                    include_str!("../tests/regression/ui_baseline/ja/game_over.txt"),
+                    include_str!("../tests/regression/ui_baseline/ja/replay.txt"),
+                ],
+            ),
+        ];
+
+        for (lang, expected) in expected {
+            for ((name, app), expected) in baseline_screens(lang).into_iter().zip(expected) {
+                let actual = render(&app, MIN_WIDTH, MIN_HEIGHT);
+                if name != "title" {
+                    assert_eq!(actual, expected, "{lang:?} {name}");
+                    continue;
+                }
+
+                // タイトルで変わってよいのは，操作の行の `a About` と右下のバージョンの 1 行だけ．
+                let actual_lines = actual.lines().collect::<Vec<_>>();
+                let expected_lines = expected.lines().collect::<Vec<_>>();
+                assert_eq!(actual_lines.len(), expected_lines.len(), "{lang:?} {name}");
+                let quit_row = expected_lines
+                    .iter()
+                    .position(|line| line.contains(Msg::Quit.text(lang)))
+                    .expect("baseline title has the quit row");
+                let last_row = expected_lines.len() - 1;
+                for (row, (actual, expected)) in actual_lines.iter().zip(&expected_lines).enumerate() {
+                    if row == quit_row {
+                        let quit_end = expected.find(Msg::Quit.text(lang)).unwrap() + Msg::Quit.text(lang).len();
+                        assert_eq!(&actual[..quit_end], &expected[..quit_end], "{lang:?} title quit prefix");
+                        assert!(actual.contains(Msg::About.text(lang)), "{lang:?} title lacks About: {actual}");
+                        let actual_border = Line::raw(&actual[..actual.rfind('│').unwrap()]).width();
+                        let expected_border = Line::raw(&expected[..expected.rfind('│').unwrap()]).width();
+                        assert_eq!(actual_border, expected_border, "{lang:?} title quit border");
+                        assert_eq!(
+                            actual[actual.rfind('│').unwrap()..],
+                            expected[expected.rfind('│').unwrap()..],
+                            "{lang:?} title quit suffix"
+                        );
+                    } else if row == last_row {
+                        assert_eq!(expected.trim(), "", "{lang:?} baseline title bottom line");
+                        assert_eq!(actual.trim(), crate::build_info::short_version(), "{lang:?} title version");
+                        assert!(
+                            actual.ends_with(&format!("{} ", crate::build_info::short_version())),
+                            "{lang:?} {actual:?}"
+                        );
+                    } else {
+                        assert_eq!(actual, expected, "{lang:?} title row {row}");
+                    }
+                }
+            }
         }
     }
 

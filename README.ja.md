@@ -25,7 +25,10 @@ cargo run --release
 ```sh
 rs-nim                                                   # play against the CPU
 rs-nim replay examples/records/classic-1357.nimrec       # replay a game record
+rs-nim graphics                                          # check terminal image support
 ```
+
+タイトル画面で `a` を押すと About 画面（ルール，ニム和の読み方，難易度，操作，バージョン）が開きます．`--graphics auto|kitty|sixel|iterm2|off` で端末の画像方式を選べます（既定は `auto`）．詳しくは [遊び方](docs/gameplay.ja.md#端末の画像) を参照してください．
 
 ## ドキュメント
 

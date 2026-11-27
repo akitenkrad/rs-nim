@@ -25,7 +25,10 @@ A terminal of at least 90 × 26 cells is required; true colour (24-bit) is recom
 ```sh
 rs-nim                                                   # play against the CPU
 rs-nim replay examples/records/classic-1357.nimrec       # replay a game record
+rs-nim graphics                                          # check terminal image support
 ```
+
+Press `a` on the title screen to open the About screen (rules, how to read the nim-sum, difficulty levels, controls and version). `--graphics auto|kitty|sixel|iterm2|off` chooses the terminal image protocol (default `auto`); see [gameplay](docs/gameplay.md#terminal-images).
 
 ## Documentation
 

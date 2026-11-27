@@ -1,0 +1,26 @@
+                                                                                          
+                            ##      ##    ######    ##      ##                            
+                            ####    ###    ######   ####  #####                           
+                            ######  ###     ###     ###### ####                           
+                            ###  ######     ###     ###  ## ###                           
+                            ###    ####   ######    ###     ###                           
+                             ##      ##    ######    ##      ##                           
+                                                 ### ### ###                              
+                     ###                 ### ###             ### ###                      
+                         ### ### ### ###                                                  
+           The mathematics of taking — completely solved by C. L. Bouton in 1902          
+                                                                                          
+              ╭ Settings ──────────────────────────────────────────────────╮              
+              │                                                            │              
+              │  #Enter#  Start Game                                       │              
+              │  #d#  Difficulty Normal                                    │              
+              │  #r#  Rules      Normal (taking the last stone wins)       │              
+              │  #f#  First      You                                       │              
+              │  #p#  Heaps      Random                                    │              
+              │  #l#  Language   English                                   │              
+              │  #q#  Quit                                                 │              
+              │                                                            │              
+              ╰────────────────────────────────────────────────────────────╯              
+                                   Press Enter to start                                   
+                                                                                          
+                                                                                          
