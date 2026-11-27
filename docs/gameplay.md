@@ -62,7 +62,12 @@ The interface is in English by default. Switch to Japanese with `l` on the title
 | `kitty`, `sixel`, `iterm2` | Use that protocol whatever the terminal answers, also inside tmux or GNU screen. The terminal is still asked for the size of one cell in pixels; no images when standard input or output is not a terminal or when that size is unknown |
 | `off` | Never use images |
 
-In this version every screen is still drawn with text, whatever the protocol: the detection result is kept for the image drawing that comes in later versions. `rs-nim graphics` prints the chosen protocol, the size of one cell in pixels and the reason for the choice, plus `TERM`, `TERM_PROGRAM`, tmux, screen and SSH, and shows a test image when images can be used (press any key to close it). `replay --print` never asks the terminal. With kitty, images are deleted when the game exits, also on `Ctrl-C` or a crash.
+When images can be used, the heaps and the title logo are drawn as images:
+
+- **Heaps**: the heap columns and the ground are one image. Stones are rounded, keep the heap colours and the light and dark rows, and the selected heap keeps its darker column. The stones you are about to take get a steady red frame instead of the blinking red of the text drawing, so the image is not re-sent every few frames. Taken stones rise, get thinner and fade out as before. The heap letters, the counts and the message line under the heaps stay text, and so does the nim-sum table. On the result screen the heaps go back to text, because the result box sits over them.
+- **Title logo**: «NIM» is drawn with rounded strokes, a soft glow and a rainbow gradient across the letters. The image does not move; without images (or when the screen is too narrow) the text logo keeps cycling its colours.
+
+With `--graphics off`, or when no protocol is found, every screen is drawn with text as before. `rs-nim graphics` prints the chosen protocol, the size of one cell in pixels and the reason for the choice, plus `TERM`, `TERM_PROGRAM`, tmux, screen and SSH, and shows a test image when images can be used (press any key to close it). `replay --print` never asks the terminal. With kitty, images are deleted when the game exits, also on `Ctrl-C` or a crash.
 
 ## Terminal requirements
 

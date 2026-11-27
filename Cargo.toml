@@ -10,4 +10,7 @@ readme = "README.md"
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 ratatui = "0.30"
-term-graphics = { git = "https://github.com/akitenkrad/rs-term-graphics", rev = "544be17bc5065eb13d72f51dc9fa99d924fec0a6", features = ["clap"] }
+ratatui-image = { version = "11.1.0", default-features = false, features = ["crossterm"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+term-graphics = { git = "https://github.com/akitenkrad/rs-term-graphics", rev = "d890c8644ea3fd8d19350fa0a19114ef0ac323b8", features = ["clap"] }

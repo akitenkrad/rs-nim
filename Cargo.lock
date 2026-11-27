@@ -1549,8 +1549,11 @@ name = "rs-nim"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "image",
  "ratatui",
+ "ratatui-image",
  "term-graphics",
+ "tiny-skia",
 ]
 
 [[package]]
@@ -1823,7 +1826,7 @@ checksum = "55937e1799185b12863d447f42597ed69d9928686b8d88a1df17376a097d8369"
 [[package]]
 name = "term-graphics"
 version = "0.1.0"
-source = "git+https://github.com/akitenkrad/rs-term-graphics?rev=544be17bc5065eb13d72f51dc9fa99d924fec0a6#544be17bc5065eb13d72f51dc9fa99d924fec0a6"
+source = "git+https://github.com/akitenkrad/rs-term-graphics?rev=d890c8644ea3fd8d19350fa0a19114ef0ac323b8#d890c8644ea3fd8d19350fa0a19114ef0ac323b8"
 dependencies = [
  "clap",
  "image",

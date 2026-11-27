@@ -1,4 +1,8 @@
 //! 描画．石は背景色付きのセルで描くので，フォントに依存せずに「塊」として見える．
+//! 端末が画像を出せるときは，石の山（[`heap_image`]）とタイトルロゴ（[`title_image`]）を画像で描く．
+
+pub mod heap_image;
+pub mod title_image;
 
 use ratatui::{
     Frame,
@@ -8,6 +12,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, BorderType, Clear, Paragraph, Wrap},
 };
+use term_graphics::image_cache::{ImageRegions, place_image};
 
 use crate::app::{App, CONFETTI, Hint, MAX_STONES, Screen};
 use crate::build_info;
@@ -123,12 +128,15 @@ pub fn draw(frame: &mut Frame, app: &App) {
         frame.render_widget(Paragraph::new(msg).alignment(Alignment::Center), centered(area, area.width, 1));
         return;
     }
-    match app.screen {
+    let image_area = match app.screen {
         Screen::Title => draw_title(frame, app, area),
-        Screen::About => draw_about(frame, app, area),
+        Screen::About => {
+            draw_about(frame, app, area);
+            None
+        }
         Screen::Playing | Screen::GameOver => draw_game(frame, app, area),
-    }
-    draw_particles(frame.buffer_mut(), app, area);
+    };
+    draw_particles(frame.buffer_mut(), app, area, &ImageRegions::from(image_area));
     if app.screen == Screen::GameOver {
         draw_result(frame, app, area);
     }
@@ -144,7 +152,13 @@ const LOGO: [&str; 5] = [
     "#   #  ###  #   #",
 ];
 
-fn draw_title(frame: &mut Frame, app: &App, area: Rect) {
+/// 画像を使えるか（画像方式が決まっていて，1 セルの画素数が分かっている）．
+fn graphics_enabled(app: &App) -> bool {
+    app.graphics.mode != crate::graphics::GraphicsMode::Off && app.graphics.cell_pixels.is_some()
+}
+
+/// タイトル画面を描く．ロゴを画像で描いたときはその領域を返す．
+fn draw_title(frame: &mut Frame, app: &App, area: Rect) -> Option<Rect> {
     let [_, logo, stones, sub, menu, footer, _] = Layout::vertical([
         Constraint::Fill(1),
         Constraint::Length(6),
@@ -156,7 +170,10 @@ fn draw_title(frame: &mut Frame, app: &App, area: Rect) {
     ])
     .areas(area);
 
-    draw_logo(frame.buffer_mut(), logo, app.frame);
+    let logo_image = draw_title_image(frame, app, logo);
+    if logo_image.is_none() {
+        draw_logo(frame.buffer_mut(), logo, app.frame);
+    }
     draw_wave(frame.buffer_mut(), stones, app.frame);
 
     frame.render_widget(
@@ -207,6 +224,18 @@ fn draw_title(frame: &mut Frame, app: &App, area: Rect) {
         Paragraph::new(Span::styled(build_info::short_version(), fg(DIM))).alignment(Alignment::Right),
         Rect::new(area.x, area.bottom().saturating_sub(1), area.width.saturating_sub(1), 1),
     );
+    logo_image
+}
+
+/// タイトルロゴを画像で置く．画像を使えないときやロゴの領域が足りないときは何もせず `None` を返す（文字のロゴで描く）．
+fn draw_title_image(frame: &mut Frame, app: &App, logo: Rect) -> Option<Rect> {
+    if !graphics_enabled(app) {
+        return None;
+    }
+    let rect = title_image::logo_area(logo)?;
+    let mut cache = app.title_images.borrow_mut();
+    let protocol = cache.protocol(&app.graphics, rect.width, rect.height)?;
+    Some(place_image(frame.buffer_mut(), protocol, rect))
 }
 
 // ---------------------------------------------------------------- about
@@ -301,7 +330,8 @@ fn draw_wave(buf: &mut Buffer, area: Rect, frame: u64) {
 
 // ---------------------------------------------------------------- game
 
-fn draw_game(frame: &mut Frame, app: &App, area: Rect) {
+/// 対局画面を描く．石の山を画像で描いたときはその領域を返す．
+fn draw_game(frame: &mut Frame, app: &App, area: Rect) -> Option<Rect> {
     let [top, mid, bottom] = Layout::vertical([Constraint::Length(3), Constraint::Fill(1), Constraint::Length(3)]).areas(area);
     draw_status(frame, app, top);
 
@@ -309,7 +339,8 @@ fn draw_game(frame: &mut Frame, app: &App, area: Rect) {
     let block = panel(Msg::HeapsPanel.text(app.lang));
     let inner = block.inner(board);
     frame.render_widget(block, board);
-    draw_heaps(frame.buffer_mut(), app, inner);
+    let heap_image = draw_heap_image(frame, app, inner);
+    draw_heaps(frame.buffer_mut(), app, inner, heap_image.is_some());
 
     let binary_h = app.game.heaps.len() as u16 + 7;
     let [bin, info, log] = Layout::vertical([Constraint::Length(binary_h), Constraint::Length(5), Constraint::Fill(1)]).areas(side);
@@ -317,6 +348,23 @@ fn draw_game(frame: &mut Frame, app: &App, area: Rect) {
     draw_info(frame, app, info);
     draw_log(frame, app, log);
     draw_help(frame, app, bottom);
+    heap_image
+}
+
+/// 石の山（山の列と地面）を画像で置く．画像を使えないとき・狭いとき・終局のときは何もせず `None` を返す（文字で描く）．
+/// 終局の結果の枠は画面の中央に出て山の領域と重なるので，終局では文字に戻す（終局では石は残っていない）．
+fn draw_heap_image(frame: &mut Frame, app: &App, inner: Rect) -> Option<Rect> {
+    if !graphics_enabled(app) || app.screen != Screen::Playing {
+        return None;
+    }
+    let rect = heap_image::heap_image_area(inner);
+    if !heap_image::fits(rect) {
+        return None;
+    }
+    let scene = heap_image::HeapScene::from_app(app, rect.width, rect.height);
+    let mut cache = app.heap_images.borrow_mut();
+    let protocol = cache.protocol(&app.graphics, &scene)?;
+    Some(place_image(frame.buffer_mut(), protocol, rect))
 }
 
 fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
@@ -405,13 +453,12 @@ fn draw_stone(buf: &mut Buffer, area: Rect, x: u16, y: u16, w: u16, color: Rgb) 
     }
 }
 
-fn draw_heaps(buf: &mut Buffer, app: &App, area: Rect) {
+/// 石の山を描く．`image` のときは山の列と地面を画像が描いているので，ラベル・個数・メッセージの行だけを描く．
+fn draw_heaps(buf: &mut Buffer, app: &App, area: Rect, image: bool) {
     let heaps = &app.game.heaps;
-    let n = heaps.len() as u16;
-    let gap = 3u16;
-    let col_w = (area.width.saturating_sub(gap * (n - 1)) / n).clamp(5, 11);
-    let total = col_w * n + gap * (n - 1);
-    let x0 = area.x + area.width.saturating_sub(total) / 2;
+    let columns = heap_image::HeapColumns::new(area.width, heaps.len() as u16);
+    let (gap, col_w, total) = (columns.gap, columns.width, columns.total);
+    let x0 = area.x + columns.left;
 
     let msg_y = area.bottom() - 1;
     let count_y = area.bottom() - 3;
@@ -425,8 +472,10 @@ fn draw_heaps(buf: &mut Buffer, app: &App, area: Rect) {
     let pulse = (pulse * std::f32::consts::TAU).sin() * 0.5 + 0.5;
 
     // 地面．
-    for x in x0.saturating_sub(2).max(area.x)..(x0 + total + 2).min(area.right()) {
-        buf[(x, ground_y)].set_bg(c(GROUND));
+    if !image {
+        for x in x0.saturating_sub(2).max(area.x)..(x0 + total + 2).min(area.right()) {
+            buf[(x, ground_y)].set_bg(c(GROUND));
+        }
     }
 
     for (i, &h) in heaps.iter().enumerate() {
@@ -434,7 +483,7 @@ fn draw_heaps(buf: &mut Buffer, app: &App, area: Rect) {
         let selected = selecting && app.cursor == i;
         let base = heap_color(i);
 
-        if selected {
+        if selected && !image {
             for y in top_y..ground_y {
                 for cx in x.saturating_sub(1)..(x + col_w + 1).min(area.right()) {
                     buf[(cx, y)].set_bg(c(COLUMN_BG));
@@ -442,7 +491,9 @@ fn draw_heaps(buf: &mut Buffer, app: &App, area: Rect) {
             }
         }
 
-        for s in 0..h {
+        // 画像のときは石を文字で描かない．
+        let drawn = if image { 0 } else { h };
+        for s in 0..drawn {
             let marked = selected && s >= h.saturating_sub(app.take);
             let color = if marked {
                 lerp(DANGER, shade(DANGER, 60), pulse)
@@ -455,7 +506,7 @@ fn draw_heaps(buf: &mut Buffer, app: &App, area: Rect) {
         }
 
         // 取られた石: 浮かび上がりながら細く，暗くなって消える．
-        if let Some(r) = app.removal.as_ref().filter(|r| r.heap == i) {
+        if let Some(r) = app.removal.as_ref().filter(|r| r.heap == i && !image) {
             let p = r.progress();
             let rise = (p * 3.0) as u16;
             let stone_w = col_w - 2;
@@ -677,7 +728,8 @@ fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
 
 // ---------------------------------------------------------------- effects
 
-fn draw_particles(buf: &mut Buffer, app: &App, area: Rect) {
+/// 紙吹雪や雨粒を描く．画像を置いた領域（`images`）には書かない．
+fn draw_particles(buf: &mut Buffer, app: &App, area: Rect, images: &ImageRegions) {
     for p in &app.particles {
         if !(0.0..1.0).contains(&p.x) || !(0.0..1.0).contains(&p.y) {
             continue;
@@ -686,7 +738,7 @@ fn draw_particles(buf: &mut Buffer, app: &App, area: Rect) {
         let y = area.y + (p.y * f32::from(area.height)) as u16;
         // 文字や罫線の上には描かず，空白セルにだけ降らせる (文字を読めるように)．
         if x < area.right() && y < area.bottom() && buf[(x, y)].symbol() == " " {
-            buf[(x, y)].set_char(p.glyph).set_fg(c(p.color));
+            images.set_char(buf, ratatui::layout::Position::new(x, y), p.glyph, fg(p.color));
         }
     }
 }
@@ -1116,19 +1168,19 @@ mod tests {
             (
                 Lang::En,
                 [
-                    include_str!("../tests/regression/ui_baseline/en/title.txt"),
-                    include_str!("../tests/regression/ui_baseline/en/playing.txt"),
-                    include_str!("../tests/regression/ui_baseline/en/game_over.txt"),
-                    include_str!("../tests/regression/ui_baseline/en/replay.txt"),
+                    include_str!("../../tests/regression/ui_baseline/en/title.txt"),
+                    include_str!("../../tests/regression/ui_baseline/en/playing.txt"),
+                    include_str!("../../tests/regression/ui_baseline/en/game_over.txt"),
+                    include_str!("../../tests/regression/ui_baseline/en/replay.txt"),
                 ],
             ),
             (
                 Lang::Ja,
                 [
-                    include_str!("../tests/regression/ui_baseline/ja/title.txt"),
-                    include_str!("../tests/regression/ui_baseline/ja/playing.txt"),
-                    include_str!("../tests/regression/ui_baseline/ja/game_over.txt"),
-                    include_str!("../tests/regression/ui_baseline/ja/replay.txt"),
+                    include_str!("../../tests/regression/ui_baseline/ja/title.txt"),
+                    include_str!("../../tests/regression/ui_baseline/ja/playing.txt"),
+                    include_str!("../../tests/regression/ui_baseline/ja/game_over.txt"),
+                    include_str!("../../tests/regression/ui_baseline/ja/replay.txt"),
                 ],
             ),
         ];
@@ -1176,6 +1228,174 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn render_buffer(app: &App, w: u16, h: u16) -> Buffer {
+        let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+        terminal.draw(|f| draw(f, app)).unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    fn graphics_on(app: &mut App) {
+        app.set_graphics_detection(crate::graphics::GraphicsDetection {
+            mode: crate::graphics::GraphicsMode::Kitty,
+            cell_pixels: Some(crate::graphics::CellPixels::new(9, 20)),
+            reason: crate::graphics::GraphicsReason::QueryUnavailable,
+        });
+    }
+
+    /// 90×26 の対局画面で，盤面の枠の内側と，そのうち画像で描く領域．
+    const HEAPS_INNER: Rect = Rect::new(1, 4, 52, 18);
+
+    fn playing_app(lang: Lang) -> App {
+        let mut app = App::new_with_lang(lang);
+        app.setup = crate::app::Setup::Classic;
+        app.first = Side::Human;
+        app.start();
+        app.take = 2;
+        assert!(app.human_can_act());
+        app
+    }
+
+    /// 文字の石・地面・選択中の背景の色（文字の描画が使う色）．
+    fn text_heap_colours(heaps: usize) -> Vec<Color> {
+        let mut colours = vec![c(GROUND), c(COLUMN_BG)];
+        for i in 0..heaps {
+            for base in [heap_color(i), shade(heap_color(i), -22)] {
+                for d in [0, 55, 22, -50] {
+                    colours.push(c(shade(base, d)));
+                }
+            }
+        }
+        colours
+    }
+
+    #[test]
+    fn heaps_are_an_image_with_text_labels_when_graphics_are_on() {
+        for lang in [Lang::En, Lang::Ja] {
+            let mut app = playing_app(lang);
+            let image_area = heap_image::heap_image_area(HEAPS_INNER);
+            assert_eq!(image_area, Rect::new(1, 4, 52, 14));
+            let colours = text_heap_colours(app.game.heaps.len());
+            let stone_cells = |buffer: &Buffer| {
+                (image_area.y..image_area.bottom())
+                    .flat_map(|y| (image_area.x..image_area.right()).map(move |x| (x, y)))
+                    .filter(|&(x, y)| colours.contains(&buffer[(x, y)].bg))
+                    .count()
+            };
+            let text = render(&app, MIN_WIDTH, MIN_HEIGHT);
+            assert!(
+                stone_cells(&render_buffer(&app, MIN_WIDTH, MIN_HEIGHT)) > 0,
+                "no text stones without graphics"
+            );
+            assert!(app.heap_images.borrow().is_empty());
+
+            graphics_on(&mut app);
+            let buffer = render_buffer(&app, MIN_WIDTH, MIN_HEIGHT);
+            assert_eq!(stone_cells(&buffer), 0, "text stones drawn under the heap image");
+            assert_eq!(app.heap_images.borrow().build_count(), 1);
+            let screen = render(&app, MIN_WIDTH, MIN_HEIGHT);
+            assert_eq!(app.heap_images.borrow().build_count(), 1, "the same heaps were rebuilt");
+
+            // ラベル・個数・メッセージの行は文字のまま（文字の描画と同じ行）．
+            let label_y = usize::from(HEAPS_INNER.bottom() - 4);
+            let count_y = usize::from(HEAPS_INNER.bottom() - 3);
+            let msg_y = usize::from(HEAPS_INNER.bottom() - 1);
+            for row in [label_y, count_y, msg_y] {
+                assert_eq!(screen.lines().nth(row), text.lines().nth(row), "{lang:?} row {row}");
+            }
+            let labels = screen.lines().nth(label_y).unwrap();
+            for label in ["A", "B", "C", "D"] {
+                assert!(labels.contains(label), "{labels}");
+            }
+            let counts = screen.lines().nth(count_y).unwrap();
+            for count in app.game.heaps.iter().map(u32::to_string) {
+                assert!(counts.contains(&count), "{counts}");
+            }
+
+            // 取る数を変えると作り直す．
+            app.on_key(ratatui::crossterm::event::KeyEvent::from(KeyCode::Up));
+            render(&app, MIN_WIDTH, MIN_HEIGHT);
+            assert_eq!(app.heap_images.borrow().build_count(), 2);
+        }
+    }
+
+    #[test]
+    fn game_over_falls_back_to_text_heaps_under_the_result_frame() {
+        let mut app = App::new_with_lang(Lang::En);
+        app.game = crate::game::Game::new(vec![1], Rule::Normal, Side::Human);
+        app.game.apply(Move { heap: 0, take: 1 }).unwrap();
+        app.screen = Screen::GameOver;
+        graphics_on(&mut app);
+        let screen = render(&app, MIN_WIDTH, MIN_HEIGHT);
+        assert!(app.heap_images.borrow().is_empty(), "heap image under the result frame");
+        assert!(screen.contains(Msg::HumanWinHeadline.text(Lang::En)), "{screen}");
+    }
+
+    #[test]
+    fn particles_are_not_written_over_images() {
+        let mut app = App::new_with_lang(Lang::En);
+        let area = Rect::new(0, 0, MIN_WIDTH, MIN_HEIGHT);
+        let image = heap_image::heap_image_area(HEAPS_INNER);
+        app.particles = (0..MIN_WIDTH)
+            .flat_map(|x| (0..MIN_HEIGHT).map(move |y| (x, y)))
+            .map(|(x, y)| crate::app::Particle {
+                x: (f32::from(x) + 0.5) / f32::from(MIN_WIDTH),
+                y: (f32::from(y) + 0.5) / f32::from(MIN_HEIGHT),
+                vx: 0.0,
+                vy: 0.0,
+                glyph: '*',
+                color: (255, 255, 255),
+            })
+            .collect();
+        let mut buffer = Buffer::empty(area);
+        draw_particles(&mut buffer, &app, area, &ImageRegions::from(image));
+        for y in 0..MIN_HEIGHT {
+            for x in 0..MIN_WIDTH {
+                let inside = image.contains(ratatui::layout::Position::new(x, y));
+                assert_eq!(buffer[(x, y)].symbol() == "*", !inside, "particle at {x},{y}");
+            }
+        }
+    }
+
+    #[test]
+    fn title_logo_is_an_image_when_graphics_are_on_and_is_not_rebuilt_on_return() {
+        let mut app = App::new_with_lang(Lang::En);
+        // タイトルの `logo` 領域は 90×26 で y = 1 から 6 行．
+        let logo = title_image::logo_area(Rect::new(0, 1, MIN_WIDTH, 6)).unwrap();
+        assert_eq!(logo, Rect::new(28, 1, 35, 6));
+        let logo_cells = |buffer: &Buffer| {
+            (logo.y..logo.bottom())
+                .flat_map(|y| (logo.x..logo.right()).map(move |x| (x, y)))
+                .filter(|&(x, y)| buffer[(x, y)].bg != c(BG) && buffer[(x, y)].bg != Color::Reset)
+                .count()
+        };
+        assert!(
+            logo_cells(&render_buffer(&app, MIN_WIDTH, MIN_HEIGHT)) > 0,
+            "text logo missing without graphics"
+        );
+        assert!(app.title_images.borrow().is_empty());
+
+        graphics_on(&mut app);
+        let buffer = render_buffer(&app, MIN_WIDTH, MIN_HEIGHT);
+        assert_eq!(logo_cells(&buffer), 0, "text logo drawn under the image");
+        assert_eq!(app.title_images.borrow().build_count(), 1);
+        for _ in 0..30 {
+            app.on_tick();
+            render(&app, MIN_WIDTH, MIN_HEIGHT);
+        }
+        assert_eq!(app.title_images.borrow().build_count(), 1, "the logo image changed with the frame");
+
+        app.on_key(ratatui::crossterm::event::KeyEvent::from(KeyCode::Char('a')));
+        render(&app, ABOUT_MIN_WIDTH, ABOUT_MIN_HEIGHT);
+        app.on_key(ratatui::crossterm::event::KeyEvent::from(KeyCode::Esc));
+        assert_eq!(app.screen, Screen::Title);
+        render(&app, MIN_WIDTH, MIN_HEIGHT);
+        assert_eq!(
+            app.title_images.borrow().build_count(),
+            1,
+            "the logo was rebuilt on returning to the title"
+        );
     }
 
     /// CPU 先手で1局を最後まで進められること (実時間で進むので ignore)．
