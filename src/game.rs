@@ -166,39 +166,40 @@ pub fn bit_width(heaps: &[u32]) -> usize {
     (u32::BITS - max.leading_zeros()) as usize
 }
 
+/// 定義どおりの全探索: 手番側が勝てるか（テスト専用．`winning_move` と `analysis::position_wins` の答え合わせに使う）．
+#[cfg(test)]
+pub(crate) fn brute_wins(heaps: &mut Vec<u32>, rule: Rule, memo: &mut std::collections::HashMap<(Vec<u32>, Rule), bool>) -> bool {
+    let mut key = heaps.clone();
+    key.sort_unstable();
+    if let Some(&v) = memo.get(&(key.clone(), rule)) {
+        return v;
+    }
+    let result = if heaps.iter().all(|&h| h == 0) {
+        // 直前の手番が最後の1個を取った．
+        rule == Rule::Misere
+    } else {
+        let mut win = false;
+        'outer: for i in 0..heaps.len() {
+            for take in 1..=heaps[i] {
+                heaps[i] -= take;
+                let opp = brute_wins(heaps, rule, memo);
+                heaps[i] += take;
+                if !opp {
+                    win = true;
+                    break 'outer;
+                }
+            }
+        }
+        win
+    };
+    memo.insert((key, rule), result);
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::HashMap;
-
-    /// 定義どおりの全探索: 手番側が勝てるか．
-    fn brute_wins(heaps: &mut Vec<u32>, rule: Rule, memo: &mut HashMap<(Vec<u32>, Rule), bool>) -> bool {
-        let mut key = heaps.clone();
-        key.sort_unstable();
-        if let Some(&v) = memo.get(&(key.clone(), rule)) {
-            return v;
-        }
-        let result = if heaps.iter().all(|&h| h == 0) {
-            // 直前の手番が最後の1個を取った．
-            rule == Rule::Misere
-        } else {
-            let mut win = false;
-            'outer: for i in 0..heaps.len() {
-                for take in 1..=heaps[i] {
-                    heaps[i] -= take;
-                    let opp = brute_wins(heaps, rule, memo);
-                    heaps[i] += take;
-                    if !opp {
-                        win = true;
-                        break 'outer;
-                    }
-                }
-            }
-            win
-        };
-        memo.insert((key, rule), result);
-        result
-    }
 
     #[test]
     fn nim_sum_examples() {

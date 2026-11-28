@@ -2,3 +2,6 @@
 
 #[path = "regression/graphics.rs"]
 mod graphics;
+
+#[path = "regression/result_trail.rs"]
+mod result_trail;

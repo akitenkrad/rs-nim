@@ -28,13 +28,23 @@ If the file cannot be read or contains an error, rs-nim prints the problem (with
 | `Space` | Play / pause |
 | `→` / `l` | Step forward one move (with animation) |
 | `←` / `h` | Step back one move |
-| `Home` / `g` | Jump to the start |
-| `End` / `G` | Jump to the end |
+| `g` / `Home` | Jump to the start |
+| `G` / `End` | Jump to the end |
 | `+` / `-` | Faster / slower (250 ms per step) |
 | `b` | Toggle the nim-sum panel |
+| `t` | Leave the replay and go to the title screen (from there, `Enter` starts a normal game) |
 | `q` / `Esc` / `Ctrl-C` | Quit |
 
 The status bar shows whether playback is running, the move number (`k/N`) and the current interval. When the last move ends the game, the result panel announces the winner by name; a record that stops mid-game ends with "End of record" instead.
+
+### The replay result screen
+
+At the end of a record the whole right-hand column becomes the result box, as after a game you played (see [the result screen](gameplay.md#the-result-screen)). In a replay:
+
+- The evaluation strip is seen from the **first player's** side: a segment is in the first player's colour when the first player is winning after that move, and in the second player's colour otherwise. The legend and the blunder count name the two players from the record, first player first (long names are shortened with `…`).
+- The game summary paints each stone in the colour of the player who took it. For a record that stops mid-game, the stones nobody took stay dark and no stone gets the red frame; the strip then ends with the theoretical result of the last position, not a real winner.
+- The card shows only the number of moves and the rule (there is no session score, difficulty or hint count in a replay).
+- The keys are `←` back one move, `g` back to the start, `t` the title screen and `q` quit. Stepping back with `←` brings back the nim-sum panel, the replay box and the move log.
 
 ### Text output
 

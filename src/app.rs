@@ -1,17 +1,19 @@
 //! 画面遷移・入力・アニメーションの状態管理．
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::ai::{self, Difficulty, Rng};
+use crate::analysis::{TrailPoint, evaluation_trail, initial_heaps};
 use crate::game::{self, Game, Move, Rule, Side};
 use crate::graphics::{GraphicsDetection, TerminalPixelSize, update_cell_pixels};
 use crate::i18n::{Lang, Msg};
 use crate::record::{Record, to_text};
 use crate::ui::heap_image::HeapImageCache;
+use crate::ui::result_image::ResultImageCache;
 use crate::ui::title_image::TitleImageCache;
 
 /// 1つの山に積める石の最大数 (画面の高さに合わせる)．
@@ -98,6 +100,27 @@ pub enum Hint {
     Losing,
 }
 
+/// このセッション（起動してから）の通常対局の戦績．Nim に引き分けは無い．
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Stats {
+    pub wins: u32,
+    pub losses: u32,
+}
+
+/// 結果画面の評価の推移の帯の値．対局（山・ルール・着手列）と見る側が同じ間は求め直さない．
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResultTrail {
+    /// どの対局の値か（今の山・ルール・着手列）．
+    pub heaps: Vec<u32>,
+    pub rule: Rule,
+    pub history: Vec<(Side, Move)>,
+    /// 開始時の山（今の山に取った数を足し戻したもの）．
+    pub initial_heaps: Vec<u32>,
+    /// どちらの側から見た値か．
+    pub perspective: Side,
+    pub points: Vec<TrailPoint>,
+}
+
 /// 紙吹雪や雨粒．座標は画面全体を [0,1] に正規化したもの．
 pub struct Particle {
     pub x: f32,
@@ -137,6 +160,12 @@ pub struct App {
     pub heap_images: RefCell<HeapImageCache>,
     /// タイトルロゴの画像と protocol のキャッシュ．
     pub title_images: RefCell<TitleImageCache>,
+    /// 結果画面の画像（対局の縮図と評価の推移の帯）と protocol のキャッシュ．
+    pub result_images: RefCell<ResultImageCache>,
+    /// このセッションの戦績（通常対局だけ）．
+    pub stats: Stats,
+    result_trail: RefCell<Option<ResultTrail>>,
+    trail_computations: Cell<usize>,
     initial_heaps: Vec<u32>,
     record_dir: PathBuf,
     rng: Rng,
@@ -189,6 +218,10 @@ impl App {
             graphics: GraphicsDetection::default(),
             heap_images: RefCell::new(HeapImageCache::new()),
             title_images: RefCell::new(TitleImageCache::new()),
+            result_images: RefCell::new(ResultImageCache::new()),
+            stats: Stats::default(),
+            result_trail: RefCell::new(None),
+            trail_computations: Cell::new(0),
             initial_heaps: vec![1, 3, 5, 7],
             record_dir: PathBuf::from("."),
             rng: Rng::seeded(),
@@ -229,14 +262,17 @@ impl App {
         self.graphics = detection;
         self.heap_images.get_mut().clear();
         self.title_images.get_mut().clear();
+        self.result_images.get_mut().clear();
     }
 
     /// 端末の大きさが変わったときに，1 セルの画素数を求め直す．
     pub fn update_graphics_cell_pixels(&mut self, size: TerminalPixelSize) {
         self.graphics.cell_pixels = update_cell_pixels(self.graphics.cell_pixels, size);
-        // 端末の大きさか 1 セルの画素数が変わったので，石の山とロゴの画像を作り直す．
+        // 端末の大きさか 1 セルの画素数が変わったので，石の山・ロゴ・結果画面の画像を作り直す．
         self.heap_images.get_mut().clear();
         self.title_images.get_mut().clear();
+        self.result_images.get_mut().clear();
+        self.result_images.get_mut().clear();
     }
 
     pub fn replay(&self) -> Option<&ReplayState> {
@@ -276,6 +312,42 @@ impl App {
 
     pub fn winner(&self) -> Option<Side> {
         self.game.winner()
+    }
+
+    /// 結果画面の帯を見る側．通常の対局は人間の側，リプレイは先手の側．
+    pub fn trail_perspective(&self) -> Side {
+        match &self.mode {
+            Mode::Normal => Side::Human,
+            Mode::Replay(replay) => replay.record.first,
+        }
+    }
+
+    /// 結果画面の評価の推移の帯．今の対局と見る側について一度だけ求め，以後は持っている値を返す．
+    pub fn result_trail(&self) -> ResultTrail {
+        let perspective = self.trail_perspective();
+        let mut cached = self.result_trail.borrow_mut();
+        let fresh = cached.as_ref().is_some_and(|trail| {
+            trail.perspective == perspective && trail.rule == self.game.rule && trail.heaps == self.game.heaps && trail.history == self.game.history
+        });
+        if !fresh {
+            self.trail_computations.set(self.trail_computations.get() + 1);
+            let initial = initial_heaps(&self.game.heaps, &self.game.history);
+            *cached = Some(ResultTrail {
+                heaps: self.game.heaps.clone(),
+                rule: self.game.rule,
+                history: self.game.history.clone(),
+                points: evaluation_trail(&self.game.history, &initial, self.game.rule, perspective),
+                initial_heaps: initial,
+                perspective,
+            });
+        }
+        cached.clone().expect("the trail was just computed")
+    }
+
+    /// 帯の値を求めた回数（テスト用）．
+    #[doc(hidden)]
+    pub fn trail_computation_count(&self) -> usize {
+        self.trail_computations.get()
     }
 
     pub fn on_key(&mut self, key: KeyEvent) {
@@ -338,8 +410,9 @@ impl App {
             _ if !self.human_can_act() => {}
             KeyCode::Left => self.move_cursor(-1),
             KeyCode::Right | KeyCode::Tab => self.move_cursor(1),
-            KeyCode::Up => self.set_take(self.take + 1),
-            KeyCode::Down => self.set_take(self.take.saturating_sub(1)),
+            // 取る予定の石は山の上から印が付くので，`↓` で印を下へ伸ばし（1 個増やす），`↑` で縮める（1 個減らす）．
+            KeyCode::Down => self.set_take(self.take + 1),
+            KeyCode::Up => self.set_take(self.take.saturating_sub(1)),
             KeyCode::Char(c @ '1'..='9') => self.set_take(c as u32 - '0' as u32),
             KeyCode::Enter | KeyCode::Char(' ') => {
                 let mv = Move {
@@ -506,7 +579,14 @@ impl App {
     fn finish(&mut self) {
         self.screen = Screen::GameOver;
         self.game_over_at = Some(Instant::now());
+        // 結果画面の帯の値を終局時に一度だけ求めておく．
+        self.result_trail();
         let human_won = self.winner() == Some(Side::Human);
+        if human_won {
+            self.stats.wins += 1;
+        } else {
+            self.stats.losses += 1;
+        }
         self.message = if human_won {
             Msg::HumanWonMessage.text(self.lang).to_string()
         } else {
@@ -546,8 +626,28 @@ impl App {
             KeyCode::Char('+') | KeyCode::Char('=') => self.change_replay_speed(true),
             KeyCode::Char('-') => self.change_replay_speed(false),
             KeyCode::Char('b') => self.show_binary = !self.show_binary,
+            KeyCode::Char('t') => self.leave_replay_to_title(),
             _ => {}
         }
+    }
+
+    /// リプレイを抜けてタイトル画面へ移る．以後は通常の対局モードで，リプレイの状態は持ち越さない．
+    fn leave_replay_to_title(&mut self) {
+        self.mode = Mode::Normal;
+        self.screen = Screen::Title;
+        self.removal = None;
+        self.cpu = None;
+        self.hint = Hint::None;
+        self.hints_used = 0;
+        self.log.clear();
+        self.particles.clear();
+        self.game_over_at = None;
+        self.message.clear();
+        self.cursor = 0;
+        self.take = 1;
+        *self.result_trail.get_mut() = None;
+        self.result_images.get_mut().clear();
+        self.heap_images.get_mut().clear();
     }
 
     fn change_replay_speed(&mut self, faster: bool) {
@@ -655,6 +755,7 @@ impl App {
     fn finish_replay(&mut self) {
         self.screen = Screen::GameOver;
         self.game_over_at = Some(Instant::now());
+        self.result_trail();
         self.cpu = None;
         self.removal = None;
         self.message = match self.winner() {
@@ -962,5 +1063,107 @@ mod tests {
         assert!(app.message.contains("保存に失敗"), "{}", app.message);
 
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// リプレイが通常の対局モードに戻ってタイトルにいること，リプレイの状態が残っていないこと．
+    fn assert_left_replay_for_title(app: &App) {
+        assert!(matches!(app.mode, Mode::Normal));
+        assert!(app.replay().is_none());
+        assert_eq!(app.screen, Screen::Title);
+        assert!(!app.should_quit);
+        assert!(app.removal.is_none());
+        assert!(app.cpu.is_none());
+        assert!(app.particles.is_empty());
+        assert!(app.log.is_empty());
+        assert!(app.game_over_at.is_none());
+        assert!(app.result_trail.borrow().is_none());
+    }
+
+    /// タイトルから Enter で普通の対局が始まり，タイトルの設定キーが効くこと．
+    fn assert_title_starts_normal_game(app: &mut App) {
+        let rule = app.rule;
+        app.on_key(key(KeyCode::Char('r')));
+        assert_ne!(app.rule, rule, "title keys work after leaving the replay");
+        app.on_key(key(KeyCode::Char('r')));
+        app.on_key(key(KeyCode::Char('d')));
+        app.on_key(key(KeyCode::Char('p')));
+        app.on_key(key(KeyCode::Char('f')));
+        app.on_key(key(KeyCode::Char('l')));
+        app.on_key(key(KeyCode::Char('l')));
+        app.setup = Setup::Classic;
+        app.on_key(key(KeyCode::Enter));
+        assert!(matches!(app.mode, Mode::Normal));
+        assert_eq!(app.screen, Screen::Playing);
+        assert_eq!(app.game.heaps, vec![1, 3, 5, 7]);
+        assert!(app.game.history.is_empty());
+        assert!(app.removal.is_none());
+        assert!(app.log.is_empty());
+        // 終局まで進めても通常の対局として扱われる（帯は人間の側から求め直す）．
+        assert_eq!(app.trail_perspective(), Side::Human);
+    }
+
+    #[test]
+    fn t_in_replay_middle_returns_to_title_in_normal_mode() {
+        let mut app = App::new_replay(complete_record(), Duration::from_millis(1_500), true, false, Lang::Ja);
+        app.on_key(key(KeyCode::Right));
+        assert!(app.removal.is_some(), "the removal animation is running");
+        assert_eq!(app.screen, Screen::Playing);
+
+        app.on_key(key(KeyCode::Char('t')));
+
+        assert_left_replay_for_title(&app);
+        assert_title_starts_normal_game(&mut app);
+    }
+
+    #[test]
+    fn t_on_replay_result_returns_to_title_in_normal_mode() {
+        let mut app = App::new_replay(complete_record(), Duration::from_millis(1_500), true, false, Lang::En);
+        app.on_key(key(KeyCode::End));
+        assert_eq!(app.screen, Screen::GameOver);
+        assert!(app.result_trail.borrow().is_some(), "the result computed its trail");
+        assert!(!app.particles.is_empty(), "the result started its confetti");
+
+        app.on_key(key(KeyCode::Char('t')));
+
+        assert_left_replay_for_title(&app);
+        assert_title_starts_normal_game(&mut app);
+    }
+
+    #[test]
+    fn esc_and_q_still_quit_the_replay() {
+        for quit in [KeyCode::Esc, KeyCode::Char('q')] {
+            let mut app = App::new_replay(complete_record(), Duration::from_millis(1_500), true, false, Lang::En);
+            app.on_key(key(quit));
+            assert!(app.should_quit, "{quit:?}");
+        }
+    }
+
+    #[test]
+    fn down_takes_one_more_and_up_one_fewer_within_the_heap() {
+        let mut app = App::new();
+        app.setup = Setup::Classic;
+        app.first = Side::Human;
+        app.start();
+        // 7 個の山 D を選ぶ．
+        app.cursor = 3;
+        app.take = 1;
+
+        app.on_key(key(KeyCode::Down));
+        assert_eq!(app.take, 2);
+        app.on_key(key(KeyCode::Up));
+        assert_eq!(app.take, 1);
+        // 下限: 1 より減らない．
+        app.on_key(key(KeyCode::Up));
+        assert_eq!(app.take, 1);
+        // 上限: 山の石の数より増えない．
+        for _ in 0..10 {
+            app.on_key(key(KeyCode::Down));
+        }
+        assert_eq!(app.take, 7);
+        app.on_key(key(KeyCode::Up));
+        assert_eq!(app.take, 6);
+        // 数字キーは今のまま．
+        app.on_key(key(KeyCode::Char('3')));
+        assert_eq!(app.take, 3);
     }
 }

@@ -166,10 +166,24 @@ impl Lang {
         }
     }
 
-    pub fn game_result_summary(self, rule: &str, moves: usize, hints: u32) -> String {
+    /// 結果のカードのルールの行．
+    pub fn card_rule(self, rule: &str) -> String {
+        format!("{} {rule}", Msg::RuleLabel.text(self))
+    }
+
+    /// 結果のカードのヒントを使った回数の行．
+    pub fn card_hints(self, hints: u32) -> String {
         match self {
-            Self::En => format!("{rule}   {moves} moves   {hints} hints"),
-            Self::Ja => format!("{rule}   手数 {moves}   ヒント {hints} 回"),
+            Self::En => format!("Hints {hints}"),
+            Self::Ja => format!("ヒント {hints} 回"),
+        }
+    }
+
+    /// 結果のカードのセッション戦績（勝ち・負け）．
+    pub fn session_record(self, wins: u32, losses: u32) -> String {
+        match self {
+            Self::En => format!("{wins}W {losses}L"),
+            Self::Ja => format!("{wins}勝 {losses}敗"),
         }
     }
 }
@@ -296,6 +310,10 @@ pub enum Msg {
     No,
     GraphicsDemoHint,
     GraphicsUnavailable,
+    SessionScore,
+    Blunders,
+    BlunderLegend,
+    WinningLegend,
 }
 
 impl Msg {
@@ -413,6 +431,10 @@ impl Msg {
         Self::No,
         Self::GraphicsDemoHint,
         Self::GraphicsUnavailable,
+        Self::SessionScore,
+        Self::Blunders,
+        Self::BlunderLegend,
+        Self::WinningLegend,
     ];
 
     pub const fn text(self, lang: Lang) -> &'static str {
@@ -531,7 +553,7 @@ impl Msg {
             (Self::RecordPanel, Lang::Ja) => " 棋譜 ",
             (Self::HelpPlayPause, Lang::En) => "play/pause",
             (Self::HelpPlayPause, Lang::Ja) => "再生/停止",
-            (Self::HelpPrevNext, Lang::En) => "previous/next",
+            (Self::HelpPrevNext, Lang::En) => "prev/next",
             (Self::HelpPrevNext, Lang::Ja) => "前後",
             (Self::HelpStartEnd, Lang::En) => "start/end",
             (Self::HelpStartEnd, Lang::Ja) => "先頭/末尾",
@@ -595,8 +617,8 @@ impl Msg {
             (Self::AboutPerfect, Lang::Ja) => "最強: 必勝手を必ず選び，無いときは最大の山から 1 個だけ取ります．",
             (Self::AboutControls, Lang::En) => "Controls",
             (Self::AboutControls, Lang::Ja) => "操作",
-            (Self::AboutControlPlay, Lang::En) => "←→ heap   ↑↓ / 1-9 count   Enter take   h hint   b nim-sum panel",
-            (Self::AboutControlPlay, Lang::Ja) => "←→ 山   ↑↓ / 1-9 個数   Enter 取る   h ヒント   b ニム和パネル",
+            (Self::AboutControlPlay, Lang::En) => "←→ heap   ↓ more ↑ fewer / 1-9 count   Enter take   h hint   b nim-sum",
+            (Self::AboutControlPlay, Lang::Ja) => "←→ 山   ↓ 増やす ↑ 減らす / 1-9 個数   Enter 取る   h ヒント   b ニム和",
             (Self::AboutControlGame, Lang::En) => "s save record   n new game   t title   q quit",
             (Self::AboutControlGame, Lang::Ja) => "s 棋譜を保存   n 新しい対局   t タイトルへ   q 終了",
             (Self::AboutControlTitle, Lang::En) => "Title: d difficulty  r rule  f first  p heaps  l language  a About",
@@ -639,6 +661,14 @@ impl Msg {
             (Self::GraphicsDemoHint, Lang::Ja) => "いずれかのキーで閉じます",
             (Self::GraphicsUnavailable, Lang::En) => "No image protocol in use",
             (Self::GraphicsUnavailable, Lang::Ja) => "画像は使いません",
+            (Self::SessionScore, Lang::En) => "Session",
+            (Self::SessionScore, Lang::Ja) => "今回の戦績",
+            (Self::Blunders, Lang::En) => "Blunders",
+            (Self::Blunders, Lang::Ja) => "悪手の数",
+            (Self::BlunderLegend, Lang::En) => "Blunder",
+            (Self::BlunderLegend, Lang::Ja) => "悪手",
+            (Self::WinningLegend, Lang::En) => "Winning:",
+            (Self::WinningLegend, Lang::Ja) => "勝ち:",
         }
     }
 }
