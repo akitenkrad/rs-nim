@@ -635,6 +635,9 @@ impl App {
     fn leave_replay_to_title(&mut self) {
         self.mode = Mode::Normal;
         self.screen = Screen::Title;
+        // 棋譜から持ち込んだルールと先手は，通常の起動の既定に戻す（rs-tic-tac-toe・fifo と同じ）．
+        self.rule = Rule::Normal;
+        self.first = Side::Human;
         self.removal = None;
         self.cpu = None;
         self.hint = Hint::None;
@@ -1077,6 +1080,8 @@ mod tests {
         assert!(app.log.is_empty());
         assert!(app.game_over_at.is_none());
         assert!(app.result_trail.borrow().is_none());
+        assert_eq!(app.rule, Rule::Normal, "the record's rule is not carried over");
+        assert_eq!(app.first, Side::Human, "the record's first player is not carried over");
     }
 
     /// タイトルから Enter で普通の対局が始まり，タイトルの設定キーが効くこと．
